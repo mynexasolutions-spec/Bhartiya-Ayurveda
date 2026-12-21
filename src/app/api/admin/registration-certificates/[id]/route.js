@@ -5,9 +5,9 @@ import { parseCertSuffix } from "@/lib/cert-number";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MIGRATION_HINT =
-  "Database migration pending: run migrations/add_registration_certificate_columns.sql in the Supabase SQL Editor.";
+  "Database migration pending: run migrations/add_registration_certificate_columns.sql and add_noc_issued_column.sql in the Supabase SQL Editor.";
 
-/** Issue (or change the number of) the Registration Certificate + NOC for one student. */
+/** Issue (or change the number of) the Registration Certificate for one student. The NOC is issued from ./noc. */
 export async function PUT(request, { params }) {
   const session = await requireAdmin(request);
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -85,7 +85,7 @@ export async function PUT(request, { params }) {
   }
 }
 
-/** Withdraw the certificate + NOC: the student can no longer download them. */
+/** Withdraw the certificate, and with it the NOC that shares its number. */
 export async function DELETE(request, { params }) {
   const session = await requireAdmin(request);
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -98,12 +98,12 @@ export async function DELETE(request, { params }) {
 
     const { error } = await supabaseAdmin
       .from("student_registrations")
-      .update({ reg_cert_suffix: null, reg_cert_issued_at: null })
+      .update({ reg_cert_suffix: null, reg_cert_issued_at: null, noc_issued_at: null })
       .eq("id", id);
 
     if (error) {
       console.error("Registration certificate revoke error:", error.message);
-      const missing = /reg_cert/i.test(error.message);
+      const missing = /reg_cert|noc_issued_at/i.test(error.message);
       return NextResponse.json({ error: missing ? MIGRATION_HINT : "Failed to withdraw" }, { status: 500 });
     }
 

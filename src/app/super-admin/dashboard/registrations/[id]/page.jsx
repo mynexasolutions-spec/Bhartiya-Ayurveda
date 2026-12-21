@@ -244,13 +244,14 @@ export default function RegistrationDetailPage({ params }) {
         {actionMsg && <div className="mb-5 p-4 bg-emerald-50 border-l-4 border-emerald-500 rounded-r text-emerald-800 text-sm font-semibold">{actionMsg}</div>}
         {actionErr && <div className="mb-5 p-4 bg-red-50 border-l-4 border-red-500 rounded-r text-red-800 text-sm font-semibold">{actionErr}</div>}
 
-        {/* Registration Certificate & NOC — the admin decides who can download them */}
+        {/* Registration Certificate & NOC — the admin issues each one separately */}
         <CertificateIssueCard
           registrationId={reg.id}
           status={reg.status}
           suffix={reg.reg_cert_suffix ?? null}
           issuedAt={reg.reg_cert_issued_at ?? null}
-          onChanged={(suffix, issuedAt) => setReg((r) => (r ? { ...r, reg_cert_suffix: suffix, reg_cert_issued_at: issuedAt } : r))}
+          nocIssuedAt={reg.noc_issued_at ?? null}
+          onChanged={(changes) => setReg((r) => (r ? { ...r, ...changes } : r))}
         />
 
         {/* Layout */}

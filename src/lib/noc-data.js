@@ -3,14 +3,14 @@ import { nocNoFromSuffix, regNoFromSuffix, istDate } from "@/lib/cert-number";
 import { hindiPersonWords } from "@/lib/registration-certificate-data";
 
 /**
- * The NOC is available for a student as soon as the admin has set a registration number
- * for them; it carries the same number with the NOC prefix.
+ * The NOC is available only after the admin issues it (noc_issued_at), separately from the
+ * Registration Certificate. It carries the same number with the NOC prefix.
  */
 export async function getNocData(registrationId) {
   const { data: reg, error } = await supabaseAdmin
     .from("student_registrations")
     .select(
-      "enrollment_no, candidate_name, father_name, gender, photo_url, status, created_at, reg_cert_suffix, reg_cert_issued_at, courses(course_name), colleges(college_name)"
+      "enrollment_no, candidate_name, father_name, gender, photo_url, status, created_at, reg_cert_suffix, reg_cert_issued_at, noc_issued_at, courses(course_name), colleges(college_name)"
     )
     .eq("id", registrationId)
     .single();
@@ -30,7 +30,7 @@ export async function getNocData(registrationId) {
   }
 
   const suffix = (reg.reg_cert_suffix || "").trim();
-  if (!suffix) {
+  if (!suffix || !reg.noc_issued_at) {
     return {
       data: null,
       error: "Your NOC has not been issued yet. Please contact your college or the Parishad.",

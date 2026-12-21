@@ -4,15 +4,17 @@ import { useState } from "react";
 import { REG_PREFIX, NOC_PREFIX, parseCertSuffix } from "@/lib/cert-number";
 
 /**
- * Admin control: decides whether THIS student can download the Registration Certificate and NOC.
- * The admin types only the part after "BAYAPCP/REG/"; the NOC number follows automatically.
+ * Admin control: decides whether THIS student can download the Registration Certificate and the NOC.
+ * The two are issued separately. The admin types only the part after "BAYAPCP/REG/";
+ * the NOC reuses that number and becomes available only when "Issue NOC" is pressed.
  */
-export default function CertificateIssueCard({ registrationId, status, suffix, issuedAt, onChanged }) {
+export default function CertificateIssueCard({ registrationId, status, suffix, issuedAt, nocIssuedAt, onChanged }) {
   const [value, setValue] = useState(suffix ?? "");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState(null);
 
   const isIssued = !!suffix;
+  const isNocIssued = isIssued && !!nocIssuedAt;
   const isApproved = status === "approved";
   const cleaned = parseCertSuffix(value);
 
@@ -34,8 +36,8 @@ export default function CertificateIssueCard({ registrationId, status, suffix, i
         setMessage({ type: "err", text: data.error || "Could not save the number." });
         return;
       }
-      setMessage({ type: "ok", text: "सेव हो गया। अब विद्यार्थी पंजीयन प्रमाण-पत्र और NOC डाउनलोड कर सकता है।" });
-      onChanged(data.suffix ?? cleaned, data.issued_at ?? issuedAt ?? new Date().toISOString());
+      setMessage({ type: "ok", text: "सेव हो गया। अब विद्यार्थी पंजीयन प्रमाण-पत्र डाउनलोड कर सकता है।" });
+      onChanged({ reg_cert_suffix: data.suffix ?? cleaned, reg_cert_issued_at: data.issued_at ?? issuedAt ?? new Date().toISOString() });
     } catch {
       setMessage({ type: "err", text: "Network error. Please try again." });
     } finally {
@@ -44,7 +46,7 @@ export default function CertificateIssueCard({ registrationId, status, suffix, i
   };
 
   const revoke = async () => {
-    if (!confirm("इस विद्यार्थी का पंजीयन प्रमाण-पत्र और NOC वापस लें? वह इन्हें डाउनलोड नहीं कर पाएगा।")) return;
+    if (!confirm("इस विद्यार्थी का पंजीयन प्रमाण-पत्र वापस लें? NOC भी साथ में वापस हो जाएगा।")) return;
     setMessage(null);
     setBusy(true);
     try {
@@ -56,7 +58,27 @@ export default function CertificateIssueCard({ registrationId, status, suffix, i
       }
       setValue("");
       setMessage({ type: "ok", text: "वापस ले लिया गया। अब विद्यार्थी इन्हें डाउनलोड नहीं कर सकता।" });
-      onChanged(null, null);
+      onChanged({ reg_cert_suffix: null, reg_cert_issued_at: null, noc_issued_at: null });
+    } catch {
+      setMessage({ type: "err", text: "Network error. Please try again." });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const setNoc = async (issue) => {
+    if (!issue && !confirm("इस विद्यार्थी का NOC वापस लें? पंजीयन प्रमाण-पत्र जारी रहेगा।")) return;
+    setMessage(null);
+    setBusy(true);
+    try {
+      const res = await fetch(`/api/admin/registration-certificates/${registrationId}/noc`, { method: issue ? "PUT" : "DELETE" });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setMessage({ type: "err", text: data.error || "Could not update the NOC." });
+        return;
+      }
+      setMessage({ type: "ok", text: issue ? "NOC जारी हो गया। अब विद्यार्थी इसे डाउनलोड कर सकता है।" : "NOC वापस ले लिया गया।" });
+      onChanged({ noc_issued_at: issue ? data.noc_issued_at : null });
     } catch {
       setMessage({ type: "err", text: "Network error. Please try again." });
     } finally {
@@ -75,7 +97,7 @@ export default function CertificateIssueCard({ registrationId, status, suffix, i
             isIssued ? "bg-emerald-50 text-emerald-700 border-emerald-200" : "bg-slate-100 text-slate-500 border-slate-200"
           }`}
         >
-          {isIssued ? "Issued / जारी" : "Not issued / जारी नहीं"}
+          Registration: {isIssued ? "Issued / जारी" : "Not issued / जारी नहीं"}
         </span>
       </div>
 
@@ -87,7 +109,7 @@ export default function CertificateIssueCard({ registrationId, status, suffix, i
         ) : (
           <>
             <p className="text-xs text-slate-500">
-              विद्यार्थी पंजीयन प्रमाण-पत्र और NOC <strong>तभी</strong> डाउनलोड कर सकेगा जब आप यहाँ नंबर डालेंगे। सिर्फ़{" "}
+              विद्यार्थी पंजीयन प्रमाण-पत्र <strong>तभी</strong> डाउनलोड कर सकेगा जब आप यहाँ नंबर डालेंगे। NOC नीचे से अलग जारी होगा। सिर्फ़{" "}
               <span className="font-mono">{REG_PREFIX}</span> के बाद वाला हिस्सा लिखें।
             </p>
 
@@ -134,9 +156,6 @@ export default function CertificateIssueCard({ registrationId, status, suffix, i
                 <div>
                   प्रमाण-पत्र क्र.: <span className="font-mono font-bold text-slate-800">{REG_PREFIX}{cleaned ?? suffix}</span>
                 </div>
-                <div>
-                  NOC क्र. (अपने आप): <span className="font-mono font-bold text-slate-800">{NOC_PREFIX}{cleaned ?? suffix}</span>
-                </div>
                 {isIssued && issuedAt && (
                   <div>
                     जारी तिथि:{" "}
@@ -147,6 +166,42 @@ export default function CertificateIssueCard({ registrationId, status, suffix, i
                 )}
               </div>
             )}
+
+            <div className="pt-3 border-t border-[#E8DDD0] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div className="text-[11px] text-slate-600 space-y-0.5">
+                <div className="text-xs font-bold text-slate-800">
+                  NOC: {isNocIssued ? "Issued / जारी" : "Not issued / जारी नहीं"}
+                </div>
+                {isIssued ? (
+                  <div>
+                    NOC क्र.: <span className="font-mono font-bold text-slate-800">{NOC_PREFIX}{suffix}</span>
+                    {isNocIssued && <> · {new Date(nocIssuedAt).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}</>}
+                  </div>
+                ) : (
+                  <div>पहले पंजीयन नंबर जारी करें।</div>
+                )}
+              </div>
+
+              {isNocIssued ? (
+                <button
+                  type="button"
+                  onClick={() => setNoc(false)}
+                  disabled={busy}
+                  className="self-start px-4 py-2 bg-white hover:bg-red-50 text-red-600 border border-red-300 text-xs font-bold uppercase tracking-wider rounded-lg transition-colors disabled:opacity-40 cursor-pointer"
+                >
+                  Withdraw NOC
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setNoc(true)}
+                  disabled={busy || !isIssued}
+                  className="self-start px-4 py-2 bg-[#0E3320] hover:bg-[#15482D] text-white text-xs font-bold uppercase tracking-wider rounded-lg shadow-sm transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                >
+                  Issue NOC
+                </button>
+              )}
+            </div>
           </>
         )}
 
