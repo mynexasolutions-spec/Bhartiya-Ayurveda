@@ -58,22 +58,12 @@ export async function getAdmitCardData(registrationId, targetYear = null, target
 
   if (sessionError || !session) return { data: null, error: "Exam session details are missing" };
 
+  // Examination centre is always the student's own college. course_exam_config is
+  // keyed by course only, so using it here would print one college's name on every
+  // other college's admit cards.
   const college = reg.colleges;
-  let centerName = college?.college_name || "Examination Center";
-  let centerCode = college?.username?.toUpperCase() || "BA";
-
-  // Override with course_exam_config if available
-  if (reg.course_id) {
-    const { data: examCfg } = await supabaseAdmin
-      .from("course_exam_config")
-      .select("exam_center, session_label")
-      .eq("course_id", reg.course_id)
-      .maybeSingle();
-    if (examCfg?.exam_center) {
-      centerName = examCfg.exam_center;
-      centerCode = examCfg.exam_center.split(" ").map(w => w[0]).join("").toUpperCase().slice(0, 4);
-    }
-  }
+  const centerName = college?.college_name || "Examination Center";
+  const centerCode = college?.username?.toUpperCase() || "BA";
 
   const courseName = reg.courses?.course_name || reg.course || "";
 
